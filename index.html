@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>To-Manager (Offline)</title>
+<style>
+  *{box-sizing:border-box}
+  body,html{margin:0;height:100%;font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;background:#f4f7fa}
+  .page{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px}
+  .app{
+    width:100%;max-width:640px;background:#fff;border-radius:16px;
+    box-shadow:0 8px 32px rgba(0,0,0,0.1);
+    padding:24px;display:flex;flex-direction:column;gap:20px
+  }
+  header h1{margin:0;font-size:1.5rem}
+  header p{margin:4px 0 0;color:#667; font-size:0.95rem}
+  form.add{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end}
+  .inputs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+  .inputs label{font-size:0.85rem;color:#334;display:block;margin-bottom:6px}
+  input[type=text],input[type=date]{
+    width:100%;padding:14px;border:1px solid #d1d5db;border-radius:10px;font-size:1rem
+  }
+  input[type=text]:focus,input[type=date]:focus{outline:none;border-color:#3b82f6;box-shadow:0 0 0 4px rgba(59,130,246,0.1)}
+  button{cursor:pointer;border:0;padding:12px 16px;border-radius:10px;font-size:1rem;font-weight:600}
+  button.primary{background:#2563eb;color:#fff}
+  button.secondary{background:#f3f4f6;color:#111}
+  button.danger{background:#fee2e2;color:#b91c1c}
+  .actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .seg{display:inline-flex;background:#f9fafb;border-radius:8px;padding:4px}
+  .seg button{background:transparent;color:#334;padding:10px 16px;border-radius:8px;font-weight:600}
+  .seg button[aria-pressed=true]{background:#2563eb;color:#fff}
+  .search{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .search input{padding:10px 14px;border-radius:10px;border:1px solid #d1d5db;min-width:200px}
+  ul.tasks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px;max-height:52vh;overflow:auto}
+  li.task{
+    display:flex;justify-content:space-between;align-items:center;gap:12px;
+    padding:14px;border-radius:12px;background:#fff;border:1px solid #e5e7eb;
+    box-shadow:0 2px 6px rgba(0,0,0,0.05)
+  }
+  li.task.completed .title{text-decoration:line-through;color:#9ca3af}
+  .main{display:flex;align-items:center;gap:12px;flex:1;min-width:0}
+  .checkbox{width:22px;height:22px;border-radius:6px;border:2px solid #9ca3af;background:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:1rem}
+  .checkbox[aria-checked=true]{background:#2563eb;color:#fff;border-color:#2563eb}
+  .title{font-weight:600;font-size:1.05rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .category{font-size:0.9rem;color:#6b7280}
+  .due{font-size:0.8rem;color:#374151;background:#eff6ff;padding:4px 8px;border-radius:8px}
+  .meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .controls{display:flex;gap:8px}
+  .btn-small{padding:6px 10px;font-size:0.85rem}
+  footer{font-size:0.9rem;color:#566;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+  @media(max-width:600px){.inputs{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="page">
+<main class="app" id="app">
+<header>
+<h1 id="app-title">To-Manager</h1>
+<p id="app-desc">Offline task manager with categories & due dates</p>
+</header>
+<form class="add" id="taskForm">
+  <div class="inputs">
+    <div>
+      <label for="title">Task Title*</label>
+      <input id="title" name="title" type="text" required placeholder="Enter task...">
+    </div>
+    <div>
+      <label for="category">Category</label>
+      <input id="category" name="category" type="text" placeholder="e.g. Work">
+    </div>
+    <div>
+      <label for="due">Due Date</label>
+      <input id="due" name="due" type="date">
+    </div>
+  </div>
+  <button type="submit" class="primary">Add</button>
+</form>
+<div class="actions">
+  <div class="seg">
+    <button class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+    <button class="filter-btn" data-filter="active" aria-pressed="false">Active</button>
+    <button class="filter-btn" data-filter="completed" aria-pressed="false">Completed</button>
+  </div>
+  <div class="search">
+    <input id="q" type="search" placeholder="Search...">
+    <button id="clearSearch" type="button" class="secondary btn-small">Clear</button>
+  </div>
+</div>
+<ul class="tasks" id="taskList"></ul>
+<footer>
+  <div id="stats"></div>
+  <button id="clearCompleted" type="button" class="danger btn-small">Clear Completed</button>
+</footer>
+</main>
+</div>
+<script>
+const STORAGE_KEY='to-manager.tasks.v1';
+let tasks=[];let filter='all';let query='';
+const taskListEl=document.getElementById('taskList');
+const statsEl=document.getElementById('stats');
+function uid(){return't_'+Math.random().toString(36).slice(2,9)}
+function formatDate(d){if(!d)return'';return new Date(d+'T00:00:00').toLocaleDateString()}
+function save(){localStorage.setItem(STORAGE_KEY,JSON.stringify(tasks))}
+function load(){try{const r=localStorage.getItem(STORAGE_KEY);if(r)tasks=JSON.parse(r)}catch(e){tasks=[]}}
+function render(){taskListEl.innerHTML='';const filtered=tasks.filter(t=>{if(filter==='active'&&t.completed)return false;if(filter==='completed'&&!t.completed)return false;if(query){let q=query.toLowerCase();return t.title.toLowerCase().includes(q)||(t.category||'').toLowerCase().includes(q)}return true});
+filtered.forEach(t=>{const li=document.createElement('li');li.className='task'+(t.completed?' completed':'');li.dataset.id=t.id;
+const main=document.createElement('div');main.className='main';
+const cb=document.createElement('button');cb.className='checkbox';cb.type='button';cb.setAttribute('aria-checked',t.completed);cb.innerHTML=t.completed?'✓':'';cb.onclick=()=>toggle(t.id);
+const content=document.createElement('div');content.style.minWidth=0;
+if(t.editing){
+  const ti=document.createElement('input');ti.type='text';ti.value=t.title;ti.style.marginBottom='6px';ti.style.width='100%';
+  const ci=document.createElement('input');ci.type='text';ci.value=t.category||'';ci.placeholder='Category';ci.style.width='100%';
+  content.appendChild(ti);content.appendChild(ci);
+  const saveBtn=document.createElement('button');saveBtn.textContent='Save';saveBtn.className='primary btn-small';saveBtn.onclick=()=>{t.title=ti.value.trim()||t.title;t.category=ci.value.trim();t.editing=false;save();render()};
+  const cancelBtn=document.createElement('button');cancelBtn.textContent='Cancel';cancelBtn.className='secondary btn-small';cancelBtn.onclick=()=>{t.editing=false;render()};
+  content.appendChild(document.createElement('br'));content.appendChild(saveBtn);content.appendChild(cancelBtn);
+}else{
+  const title=document.createElement('div');title.className='title';title.textContent=t.title;
+  const meta=document.createElement('div');meta.className='meta';
+  if(t.category){const c=document.createElement('span');c.className='category';c.textContent=t.category;meta.appendChild(c)}
+  if(t.due){const d=document.createElement('span');d.className='due';d.textContent=formatDate(t.due);meta.appendChild(d)}
+  content.appendChild(title);content.appendChild(meta);
+}
+main.appendChild(cb);main.appendChild(content);
+const controls=document.createElement('div');controls.className='controls';
+if(!t.editing){const edit=document.createElement('button');edit.textContent='Edit';edit.className='secondary btn-small';edit.onclick=()=>{t.editing=true;render()};controls.appendChild(edit)}
+const del=document.createElement('button');del.textContent='Delete';del.className='danger btn-small';del.onclick=()=>{tasks=tasks.filter(x=>x.id!==t.id);save();render()};controls.appendChild(del);
+li.appendChild(main);li.appendChild(controls);taskListEl.appendChild(li)});
+statsEl.textContent=`${tasks.length} total • ${tasks.filter(t=>!t.completed).length} active`;save()}
+function toggle(id){const t=tasks.find(x=>x.id===id);if(!t)return;t.completed=!t.completed;save();render()}
+document.getElementById('taskForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const title=f.get('title').trim();if(!title)return;tasks.push({id:uid(),title,category:f.get('category').trim(),due:f.get('due'),completed:false});e.target.reset();render()}
+document.querySelectorAll('.filter-btn').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll('.filter-btn').forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');render()})
+document.getElementById('q').oninput=e=>{query=e.target.value;render()}
+document.getElementById('clearSearch').onclick=()=>{document.getElementById('q').value='';query='';render()}
+document.getElementById('clearCompleted').onclick=()=>{tasks=tasks.filter(t=>!t.completed);render()}
+load();render();
+</script>
+</body>
+</html>
